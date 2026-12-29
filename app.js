@@ -177,7 +177,7 @@ async function zip(t, ns = Object.keys(t.imgs), ten = 'AnhMau') {
 
 /* ---------- khởi động ---------- */
 let tick;
-function start(d) { D = d; render(); if (D.api) { sync(); if (!tick) { tick = setInterval(() => document.hidden || sync(), 30000); addEventListener('focus', sync) } } }
+function start(d) { D = d; if (D.api) syncMsg = 'Đang tải trạng thái mới nhất…'; render(); banner(); if (D.api) { sync(); if (!tick) { tick = setInterval(() => document.hidden || sync(), 30000); addEventListener('focus', sync) } } }
 function gate(msg = '', ql = false) {
   main.innerHTML = `<form class="gate"><h1>${ql ? 'Dành cho quản lý' : 'Amor1970s Footage'}</h1><label for="pw">${ql ? 'Mã quản lý' : 'Mã truy cập'}</label><input id="pw" type="password" autocomplete="current-password" required><p class="late">${msg}</p><div class="row"><button class="go">Mở trang</button>${ql ? '<button type="button" id="back">Quay lại</button>' : ''}</div></form>`;
   if (ql) $('back').onclick = () => render();
