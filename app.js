@@ -43,7 +43,7 @@ const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth(
 /* ---------- trạng thái dùng chung ---------- */
 const R = id => rows[id] || {};
 const T = t => ({ designer: '', deadline: '', note: '', ...R(t.code), status: R(t.code).status || 'pending' });
-const STATUS = { pending: 'Pending', doing: 'Doing', done: 'Done' }, hien = t => T(t).status !== 'pending'; // pending: designer chưa thấy
+const STATUS = { pending: 'Pending', doing: 'Doing', done: 'Done' }, mo = t => T(t).status !== 'pending', hien = t => T(t).status === 'doing'; // tab Task chỉ hiện doing; designer không mở được trang pending
 function put(id, patch, draw = true) {
   patch = { ...patch, by: lead() ? 'Quản lý' : me, at: new Date().toISOString() };
   rows[id] = { ...R(id), ...patch }; mem.set('rows', rows);
@@ -73,19 +73,19 @@ const bar = t => { const n = doneOf(t); return `<div class="bar" role="img" aria
 
 /* ---------- trang ---------- */
 const hash = () => location.hash.slice(1) || (lead() ? 'giao' : 'task');
-const cur = () => { const m = hash().match(/^t-([A-Z0-9]+)/); return m && D.tasks.find(t => t.code === m[1] && (lead() || hien(t))) };
+const cur = () => { const m = hash().match(/^t-([A-Z0-9]+)/); return m && D.tasks.find(t => t.code === m[1] && (lead() || mo(t))) };
 
 const CHUA = '-', mine = () => D.tasks.filter(t => !me || (me === CHUA ? !T(t).designer : T(t).designer === me));
 const nguoi = t => T(t).designer ? esc(T(t).designer) : 'Chưa giao';
 function pTasks() {
-  const list = mine().filter(hien).sort((a, b) => (T(a).status === 'done') - (T(b).status === 'done'));
+  const list = mine().filter(hien);
   return `<h1>${!me ? 'Tất cả task' : me === CHUA ? 'Task chưa giao' : `Task của ${esc(me)}`}</h1><p class="mute">${list.length} sản phẩm</p>
   <div class="tasks">${list.map(t => { const x = T(t), n = doneOf(t);
-    return `<article class="task"><a href="#t-${t.code}" tabindex="-1" aria-hidden="true">${cover(t)}</a><h2><a href="#t-${t.code}">${esc(t.name)}</a></h2><p class="mute">${t.code}</p><p><span class="st ${x.status}">${STATUS[x.status]}</span></p>${bar(t)}<p>Xong ${n}/${t.scenes.length} cảnh</p><p>${nguoi(t)}${x.deadline ? `, <span class="${x.deadline < today() && x.status !== 'done' && n < t.scenes.length ? 'late' : ''}">deadline ${day(x.deadline)}</span>` : ''}</p></article>` }).join('') || `<p>${lead() ? 'Chưa có task nào ở đây. Vào tab Phân task, đổi status sang Doing để task hiện ra.' : 'Chưa có task nào cần làm.'}</p>`}</div>`;
+    return `<article class="task"><a href="#t-${t.code}" tabindex="-1" aria-hidden="true">${cover(t)}</a><h2><a href="#t-${t.code}">${esc(t.name)}</a></h2><p class="mute">${t.code}</p>${bar(t)}<p>Xong ${n}/${t.scenes.length} cảnh</p><p>${nguoi(t)}${x.deadline ? `, <span class="${x.deadline < today() && n < t.scenes.length ? 'late' : ''}">deadline ${day(x.deadline)}</span>` : ''}</p></article>` }).join('') || `<p>${lead() ? 'Chưa có task nào ở đây. Vào tab Phân task, đổi status sang Doing để task hiện ra.' : 'Chưa có task nào cần làm.'}</p>`}</div>`;
 }
 function pGiao() {
   return `<h1>Phân task</h1><label class="f team">Danh sách designer, cách nhau bằng dấu phẩy<input id="nguoi" data-f="note" data-id="NGUOI" data-ve="1" value="${esc(people().join(', '))}"></label>
-  <p class="mute">Designer chỉ thấy sản phẩm Doing và Done. Đang có ${D.tasks.filter(t => T(t).status === 'doing').length} Doing, ${D.tasks.filter(t => T(t).status === 'done').length} Done, ${D.tasks.filter(t => !hien(t)).length} Pending.</p>
+  <p class="mute">Tab Task chỉ hiện sản phẩm Doing. Chuyển sang Done thì ẩn, đổi lại Doing thì hiện lại, tiến độ giữ nguyên. Đang có ${D.tasks.filter(t => T(t).status === 'doing').length} Doing, ${D.tasks.filter(t => T(t).status === 'done').length} Done, ${D.tasks.filter(t => !mo(t)).length} Pending.</p>
   <div class="giao">${mine().map(t => { const x = T(t), ds = people(); if (x.designer && !ds.includes(x.designer)) ds.push(x.designer);
     return `<article><img data-src="th/${t.cover}.jpg" alt=""><div><h2><a href="#t-${t.code}">${esc(t.name)}</a></h2><p class="mute">${t.code}, ${esc(t.group)}</p><p class="mute">Xong ${doneOf(t)}/${t.scenes.length} cảnh</p></div>
     <label class="f">Status<select id="s-${t.code}" class="st ${x.status}" data-f="status" data-ve="1" data-id="${t.code}">${Object.entries(STATUS).map(([v, l]) => `<option value="${v}" ${v === x.status ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -95,7 +95,7 @@ function pGiao() {
 }
 function pKich() {
   const c = hash().split('-')[1], t = D.tasks.find(x => x.code === c) || D.tasks[0];
-  return `<div class="kb"><nav aria-label="Sản phẩm">${D.tasks.map(x => `<a href="#k-${x.code}" ${x === t ? 'aria-current="page"' : ''}>${esc(x.name)}<span>${x.code}</span></a>`).join('')}</nav><article><p class="mute">${t.code}</p><h1>${esc(t.name)}</h1>${lead() || hien(t) ? `<p><a href="#t-${t.code}">Mở trang gen của sản phẩm này</a></p>` : ''}${lead() || hien(t) ? D.kb[t.code] : D.kb[t.code].replace(/<a href="#[^>]*>(.*?)<\/a>/g, '$1')}</article></div>`;
+  return `<div class="kb"><nav aria-label="Sản phẩm">${D.tasks.map(x => `<a href="#k-${x.code}" ${x === t ? 'aria-current="page"' : ''}>${esc(x.name)}<span>${x.code}</span></a>`).join('')}</nav><article><p class="mute">${t.code}</p><h1>${esc(t.name)}</h1>${lead() || mo(t) ? `<p><a href="#t-${t.code}">Mở trang gen của sản phẩm này</a></p>` : ''}${lead() || mo(t) ? D.kb[t.code] : D.kb[t.code].replace(/<a href="#[^>]*>(.*?)<\/a>/g, '$1')}</article></div>`;
 }
 
 const prompts = a => `<div class="row">${a.map(([l, x]) => cp(x, l, 'go')).join('')}</div>`;
