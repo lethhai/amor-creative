@@ -1,0 +1,192 @@
+{
+'use strict';
+const $ = i => document.getElementById(i), main = $('main');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const mem = { get(k, d) { try { return JSON.parse(localStorage.getItem('gt2-' + k)) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem('gt2-' + k, JSON.stringify(v)) } catch {} } };
+let D, Q = null, key, me = mem.get('me', ''), rows = mem.get('rows', {}), queue = mem.get('queue', []), timer, dl = null, busy = false, syncMsg = '';
+
+/* ---------- mở dữ liệu ---------- */
+const buf = async p => { const r = await fetch(p); if (!r.ok) throw new Error(p); return r.arrayBuffer() };
+const dec = (k, b) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, k, b.slice(12));
+const aes = b => crypto.subtle.importKey('raw', b, 'AES-GCM', false, ['decrypt']);
+const json = b => JSON.parse(new TextDecoder().decode(b)), b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+// mã team mở phần gen, mã quản lý mở thêm kịch bản và phân task
+async function unlock(pw) {
+  const m = await (await fetch('lock.json', { cache: 'no-cache' })).json(), raw = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(m.salt), iterations: m.iter, hash: 'SHA-256' }, raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  let v; for (const d of m.doors) try { v = json(await dec(k, b64(d))); break } catch {}
+  if (!v) throw new Error('pw');
+  key = await aes(b64(v.k)); const d = json(await dec(key, await buf('f/' + v.d + '.bin')));
+  Q = v.q ? json(await dec(await aes(b64(v.kq)), await buf('f/' + v.q + '.bin'))) : null;
+  return d;
+}
+const blobs = {};
+const file = p => blobs[p] ??= CFG.enc ? buf('f/' + D.files[p] + '.bin').then(b => dec(key, b)).then(b => URL.createObjectURL(new Blob([b], { type: 'image/jpeg' }))) : CFG.goi ? goi(p[0] === 't' ? 'th' : p.split('/')[1].split('_')[0]).then(g => 'data:image/jpeg;base64,' + g[p]) : Promise.resolve(p);
+const gois = {}, goi = n => gois[n] ??= fetch('goi/' + n + '.json').then(r => r.json()); // bản xem thử: ảnh gói theo sản phẩm
+const fill = root => root.querySelectorAll('img[data-src]').forEach(i => { file(i.dataset.src).then(u => i.src = u, () => i.alt = 'Không mở được ảnh'); i.removeAttribute('data-src') });
+
+/* ---------- tiện ích ---------- */
+function say(m) { $('say').textContent = m; $('say').classList.add('on'); clearTimeout(timer); timer = setTimeout(() => $('say').classList.remove('on'), 2200) }
+async function copy(t, b) {
+  let ok = true;
+  try { await navigator.clipboard.writeText(t) } catch { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); ok = document.execCommand('copy'); a.remove() }
+  if (!ok) return say('Trình duyệt chặn chép. Mở "Đọc prompt" rồi chép tay.');
+  const l = b.dataset.l ??= b.textContent; b.textContent = 'Đã chép'; b.classList.add('hit'); setTimeout(() => { b.textContent = l; b.classList.remove('hit') }, 1500);
+}
+let texts = [];
+const cp = (t, l, c = '') => `<button class="${c}" data-t="${texts.push(t) - 1}">${l}</button>`;
+const lead = () => !!Q;
+const people = () => (R('NGUOI').note ?? D.people.join(', ')).split(',').map(x => x.trim()).filter(Boolean);
+const day = s => s ? s.split('-').reverse().slice(0, 2).join('/') : '';
+const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-') };
+
+/* ---------- trạng thái dùng chung ---------- */
+const R = id => rows[id] || {};
+const T = t => ({ designer: '', deadline: '', note: '', ...R(t.code), status: R(t.code).status || 'pending' });
+const STATUS = { pending: 'Pending', doing: 'Doing', done: 'Done' }, hien = t => T(t).status !== 'pending'; // pending: designer chưa thấy
+function put(id, patch, draw = true) {
+  patch = { ...patch, by: lead() ? 'Quản lý' : me, at: new Date().toISOString() };
+  rows[id] = { ...R(id), ...patch }; mem.set('rows', rows);
+  if (D.api) { queue.push({ id, patch, ...(lead() && { ql: Q.key }) }); mem.set('queue', queue); sync() }
+  if (draw) render(true);
+}
+async function sync() {
+  if (!D.api || busy) return; busy = true;
+  const before = JSON.stringify(rows);
+  try {
+    while (queue.length) {
+      const r = await fetch(D.api, { method: 'POST', body: JSON.stringify({ key: D.key, ...queue[0] }) }), j = await r.json();
+      if (!j.ok) throw new Error(j.error); queue.shift(); mem.set('queue', queue);
+    }
+    const j = await (await fetch(D.api + '?key=' + encodeURIComponent(D.key))).json(); if (!j.ok) throw new Error(j.error);
+    if (!queue.length) { rows = j.rows; mem.set('rows', rows) } syncMsg = '';
+  } catch { syncMsg = queue.length ? `Chưa gửi được ${queue.length} thay đổi. Trang sẽ tự thử lại, đừng xóa dữ liệu trình duyệt.` : 'Chưa tải được trạng thái mới nhất. Trang sẽ tự thử lại.' }
+  busy = false; banner();
+  if (before !== JSON.stringify(rows)) { if (!main.contains(document.activeElement) || !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) render(true) }
+}
+function banner() { const m = D.api ? syncMsg : 'Bản xem trước: phân task và đánh dấu xong chỉ lưu trên máy này, người khác chưa thấy.'; $('sync').textContent = m; $('sync').hidden = !m }
+
+const doneOf = t => t.scenes.filter(s => R(`${t.code}/${s.code}`).done === '1').length;
+const cover = t => `<div class="cover"><img data-src="th/${t.cover}.jpg" alt="Artwork ${esc(t.name)}"></div>`;
+const fig = (t, n) => `<figure><button data-zoom="img/${n}.jpg" aria-label="Phóng to ${esc(t.imgs[n])}"><img data-src="th/${n}.jpg" alt="${esc(t.imgs[n])}"></button><figcaption>${n.replace('_', '_<wbr>')}</figcaption></figure>`;
+const bar = t => { const n = doneOf(t); return `<div class="bar" role="img" aria-label="Xong ${n} trên ${t.scenes.length} cảnh"><i style="width:${100 * n / t.scenes.length}%"></i></div>` };
+
+/* ---------- trang ---------- */
+const hash = () => location.hash.slice(1) || 'task';
+const cur = () => { const m = hash().match(/^t-([A-Z0-9]+)/); return m && D.tasks.find(t => t.code === m[1] && (lead() || hien(t))) };
+
+const CHUA = '-', mine = () => D.tasks.filter(t => !me || (me === CHUA ? !T(t).designer : T(t).designer === me));
+const nguoi = t => T(t).designer ? esc(T(t).designer) : 'Chưa giao';
+function pTasks() {
+  const list = mine().filter(hien).sort((a, b) => (T(a).status === 'done') - (T(b).status === 'done'));
+  return `<h1>${!me ? 'Tất cả task' : me === CHUA ? 'Task chưa giao' : `Task của ${esc(me)}`}</h1><p class="mute">${list.length} sản phẩm</p>
+  <div class="tasks">${list.map(t => { const x = T(t), n = doneOf(t);
+    return `<article class="task"><a href="#t-${t.code}" tabindex="-1" aria-hidden="true">${cover(t)}</a><h2><a href="#t-${t.code}">${esc(t.name)}</a></h2><p class="mute">${t.code}</p><p><span class="st ${x.status}">${STATUS[x.status]}</span></p>${bar(t)}<p>Xong ${n}/${t.scenes.length} cảnh</p><p>${nguoi(t)}${x.deadline ? `, <span class="${x.deadline < today() && x.status !== 'done' && n < t.scenes.length ? 'late' : ''}">deadline ${day(x.deadline)}</span>` : ''}</p></article>` }).join('') || `<p>${lead() ? 'Chưa có task nào ở đây. Vào tab Phân task, đổi status sang Doing để task hiện ra.' : 'Chưa có task nào cần làm.'}</p>`}</div>`;
+}
+function pGiao() {
+  return `<h1>Phân task</h1><label class="f team">Danh sách designer, cách nhau bằng dấu phẩy<input id="nguoi" data-f="note" data-id="NGUOI" data-ve="1" value="${esc(people().join(', '))}"></label>
+  <p class="mute">Designer chỉ thấy sản phẩm Doing và Done. Đang có ${D.tasks.filter(t => T(t).status === 'doing').length} Doing, ${D.tasks.filter(t => T(t).status === 'done').length} Done, ${D.tasks.filter(t => !hien(t)).length} Pending.</p>
+  <div class="giao">${mine().map(t => { const x = T(t), ds = people(); if (x.designer && !ds.includes(x.designer)) ds.push(x.designer);
+    return `<article><img data-src="th/${t.cover}.jpg" alt=""><div><h2><a href="#t-${t.code}">${esc(t.name)}</a></h2><p class="mute">${t.code}, ${esc(t.group)}</p><p class="mute">Xong ${doneOf(t)}/${t.scenes.length} cảnh</p></div>
+    <label class="f">Status<select id="s-${t.code}" class="st ${x.status}" data-f="status" data-ve="1" data-id="${t.code}">${Object.entries(STATUS).map(([v, l]) => `<option value="${v}" ${v === x.status ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="f">Người làm<select id="d-${t.code}" data-f="designer" data-id="${t.code}"><option value="">Chưa giao</option>${ds.map(p => `<option ${p === x.designer ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+    <label class="f">Deadline<input id="l-${t.code}" type="date" data-f="deadline" data-id="${t.code}" value="${esc(x.deadline)}"></label>
+    <label class="f">Lời nhắn<textarea id="n-${t.code}" rows="2" data-f="note" data-id="${t.code}">${esc(x.note)}</textarea></label></article>` }).join('') || '<p>Không có sản phẩm nào khớp bộ lọc.</p>'}</div>${Q.cho?.length ? `<h2>Chờ mã camp và artwork</h2><p>${Q.cho.map(esc).join(', ')}. Các sản phẩm này chưa viết được kịch bản.</p>` : ''}`;
+}
+function pKich() {
+  const c = hash().split('-')[1], t = D.tasks.find(x => x.code === c) || D.tasks[0];
+  return `<div class="kb"><nav aria-label="Sản phẩm">${D.tasks.map(x => `<a href="#k-${x.code}" ${x === t ? 'aria-current="page"' : ''}>${esc(x.name)}<span>${x.code}</span></a>`).join('')}</nav><article><p class="mute">${t.code}</p><h1>${esc(t.name)}</h1><p><a href="#t-${t.code}">Mở trang gen của sản phẩm này</a></p>${Q.kb[t.code]}</article></div>`;
+}
+
+const prompts = a => `<div class="row">${a.map(([l, x]) => cp(x, l, 'go')).join('')}</div>`;
+const scene = (t, s) => { const id = `${t.code}/${s.code}`, ok = R(id).done === '1';
+  return `<article class="scene ${ok ? 'ok' : ''}" id="s-${s.code}"><div><h3>${s.so}. ${esc(s.title)}</h3><p>${esc(s.start)}.</p><p><b>Chuyển động:</b> ${esc(s.move)}.</p>${s.say ? `<p><b>Lời nói:</b> “${esc(s.say[0])}”<br><span class="mute">${t.it ? `IT: “${esc(s.say[1])}”<br>` : ''}Nghĩa: ${esc(s.say[2])}</span></p>` : ''}<div class="names"><span class="mute">Tên file, bấm để chép</span>${s.files.map(f => cp(f, f)).join('')}</div></div>
+  <div class="refs">${s.refs.map(n => fig(t, n)).join('')}</div>
+  <div class="do">${prompts(s.img)}${prompts(s.vid)}<details data-keep="${id}"><summary>Đọc prompt</summary>${[...s.img, ...s.vid].map(([l, x]) => `<h4>${l}</h4><pre>${esc(x)}</pre>`).join('')}</details><label class="done"><input type="checkbox" id="c-${s.code}" data-done="${id}" ${ok ? 'checked' : ''}>Xong${s.n > 1 ? ' cả ES và IT' : ''}</label></div></article>` };
+function pTask(t) {
+  const x = T(t), names = Object.keys(t.imgs), a = t.scenes.filter(s => !s.say), b = t.scenes.filter(s => s.say), f = [D.nas, x.designer, t.code].filter(Boolean).join('\\');
+  return `<p class="mute top">${t.code}, ${x.designer ? esc(x.designer) + ' làm' : 'chưa giao'}${x.deadline ? `, deadline ${day(x.deadline)}` : ''}</p><h1>${esc(t.name)}</h1>${x.note ? `<div class="msg"><b>Quản lý nhắn:</b> ${esc(x.note)}</div>` : ''}
+  <nav class="jump" aria-label="Các phần"><a href="#sp" data-to="sp">Sản phẩm</a><a href="#flow" data-to="flow">Mở project</a><a href="#canh" data-to="canh">Cảnh (${doneOf(t)}/${t.scenes.length})</a></nav>
+  <section id="sp" class="prod">${cover(t)}<div><p class="big">${esc(t.what)}</p><dl>${t.specs.map(([p, q]) => `<div><dt>${esc(p)}</dt><dd>${esc(q)}</dd></div>`).join('')}</dl>
+  <div class="half"><div><h3>Sản phẩm đúng</h3><ul>${t.must.map(q => `<li>${esc(q)}</li>`).join('')}</ul></div><div><h3>Cần tránh</h3><ul>${t.never.map(q => `<li>${esc(q)}</li>`).join('')}</ul></div></div>
+  ${t.real.length ? `<h3>Hàng thật</h3><p class="mute">Xem chất liệu và độ dày, hình in là mẫu khác.</p><div class="refs">${t.real.map(n => fig(t, n)).join('')}</div>` : t.warn ? `<p class="mute">${esc(t.warn)}</p>` : ''}
+  <p class="row"><a href="${t.es}" target="_blank" rel="noopener">Trang bán ES</a>${t.it ? `<a href="${t.it}" target="_blank" rel="noopener">Trang bán IT</a>` : ''}</p></div></section>
+  <section id="flow"><h2>Mở project trên Flow</h2><p>Làm một lần cho sản phẩm này. Sau đó Agent đã biết sẵn sản phẩm, bạn chỉ còn gen cảnh.</p><div class="setup">
+  <div><h3>Tải ảnh mẫu lên</h3><p>Đưa ${names.length} ảnh vào collection tên reference, giữ nguyên tên file.</p><div class="row"><button class="go" data-zip="${t.code}">Tải ảnh mẫu (.zip)</button></div></div>
+  <div><h3>Lưu thông tin vào Memory</h3><p>Settings, Memory, Add new. Mỗi nút là một mục, gắn ảnh ghi bên cạnh.</p>${t.mem.map(m => `<div class="mem">${cp(m.x, m.title)}<span>${m.img ? m.img : 'Không gắn ảnh'}</span></div>`).join('')}</div>
+  <div><h3>Cài đặt và lưu file</h3><p>Ảnh: Nano Banana 3, 9:16. Video: Omni 1.2 Flash, 9:16, 8 giây.</p><p>Mỗi cảnh có sẵn tên file để chép. Ảnh bạn chọn và video của cảnh dùng chung một tên. Làm lại thì đổi <code>v1</code> thành <code>v2</code>.</p><div class="row">${cp(f, 'Chép đường dẫn thư mục')}</div></div></div></section>
+  <section id="canh"><h2>Cảnh cần gen</h2><p>Mỗi cảnh gen ảnh trước, chọn ảnh bạn ưng nhất, gắn ảnh đó vào chat rồi dán prompt video. Prompt là điểm bắt đầu, bạn cứ chỉnh theo mắt mình.</p>
+  <h3 class="grp">Cảnh không lời, ${a.length} cảnh</h3>${a.map(s => scene(t, s)).join('')}<h3 class="grp">Cảnh có lời nói, ${b.length} cảnh, quay kiểu điện thoại</h3>${b.map(s => scene(t, s)).join('')}</section>`;
+}
+/* ---------- vẽ và bắt sự kiện ---------- */
+function render(keep) {
+  if (!D) return; texts = [];
+  const h = hash(), tab = lead() && h === 'giao' ? 'giao' : lead() && h[0] === 'k' ? 'kich' : 'task', ds = people(); if (me && me !== CHUA && !ds.includes(me)) me = '';
+  $('who').innerHTML = `<option value="">Tất cả</option><option value="${CHUA}">Chưa giao</option>` + ds.map(p => `<option>${esc(p)}</option>`).join(''); $('who').value = me; $('top').hidden = false;
+  $('tabs').innerHTML = lead() ? [['task', 'Task'], ['giao', 'Phân task'], ['kich', 'Kịch bản']].map(([i, l]) => `<a href="#${i}" ${i === tab ? 'aria-current="page"' : ''}>${l}</a>`).join('') : ''; $('ql').hidden = !CFG.enc; $('ql').textContent = lead() ? 'Thoát quản lý' : 'Quản lý';
+  const t = cur(), foc = document.activeElement?.id, y = scrollY, opened = [...main.querySelectorAll('details[open]')].map(d => d.dataset.keep);
+  main.innerHTML = tab === 'giao' ? pGiao() : tab === 'kich' ? pKich() : t ? pTask(t) : pTasks();
+  main.querySelectorAll('details').forEach(d => d.open = keep === true && opened.includes(d.dataset.keep));
+  fill(main); banner();
+  if (keep) { scrollTo(0, y); if (foc) $(foc)?.focus({ preventScroll: true }) } else { const s = hash().split('-')[2]; s && $('s-' + s) ? $('s-' + s).scrollIntoView() : scrollTo(0, 0) }
+}
+document.addEventListener('click', async e => {
+  const z = e.target.closest('.zoom'); if (z) return z.remove();
+  const l = e.target.closest('[data-to]'); if (l) { e.preventDefault(); return $(l.dataset.to).scrollIntoView() }
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.t) return copy(texts[d.t], b);
+  if (d.zoom) { const v = document.createElement('button'); v.className = 'zoom'; v.setAttribute('aria-label', 'Đóng ảnh'); v.innerHTML = '<img alt="Ảnh phóng to">'; document.body.append(v); v.focus(); v.onkeydown = q => { if (q.key === 'Escape') { v.remove(); b.focus() } }; v.firstChild.src = await file(d.zoom); return }
+  if (d.zip) return zip(D.tasks.find(t => t.code === d.zip));
+});
+main.addEventListener('change', e => {
+  const x = e.target, d = x.dataset;
+  if (d.done) put(d.done, { done: x.checked ? '1' : '' });
+  else if (d.f) put(d.id, { [d.f]: x.value.trim() }, !!d.ve); // không vẽ lại, để không mất ô đang bấm sang
+});
+$('who').addEventListener('change', e => { me = e.target.value; mem.set('me', me); if (cur() || hash()[0] === 'k') location.hash = 'task'; else render() });
+$('ql').addEventListener('click', () => { if (lead()) { mem.set('pw', mem.get('team', '')); return location.reload() } gate('', true) });
+addEventListener('hashchange', () => render());
+
+/* ---------- file zip ảnh mẫu, đóng gói ngay trên trình duyệt ---------- */
+const TB = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n });
+const crc = u => { let c = ~0; for (const x of u) c = TB[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0 };
+function pack(files) {
+  const parts = [], dir = []; let off = 0;
+  for (const [name, u] of files) {
+    const n = new TextEncoder().encode(name), c = crc(u), h = new DataView(new ArrayBuffer(30)), d = new DataView(new ArrayBuffer(46));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(12, 33, true); h.setUint32(14, c, true); h.setUint32(18, u.length, true); h.setUint32(22, u.length, true); h.setUint16(26, n.length, true);
+    d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); d.setUint16(6, 20, true); d.setUint16(14, 33, true); d.setUint32(16, c, true); d.setUint32(20, u.length, true); d.setUint32(24, u.length, true); d.setUint16(28, n.length, true); d.setUint32(42, off, true);
+    parts.push(h, n, u); dir.push(d, n); off += 30 + n.length + u.length;
+  }
+  const size = dir.reduce((s, x) => s + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...dir, e], { type: 'application/zip' });
+}
+async function zip(t) {
+  say('Đang gom ảnh…');
+  try {
+    const fs = await Promise.all(Object.keys(t.imgs).map(async n => [`${n}.jpg`, new Uint8Array(await (await fetch(await file(`img/${n}.jpg`))).arrayBuffer())])), name = `${t.code}_AnhMau.zip`, b = pack(fs);
+    if (dl) await dl.save({ filename: name, data: b }); else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); a.remove() }
+    say('Đã tải ảnh mẫu');
+  } catch { say('Chưa tải được. Bấm vào từng ảnh rồi lưu.') }
+}
+
+/* ---------- khởi động ---------- */
+let tick;
+function start(d) { D = d; render(); if (D.api) { sync(); if (!tick) { tick = setInterval(() => document.hidden || sync(), 30000); addEventListener('focus', sync) } } }
+function gate(msg = '', ql = false) {
+  main.innerHTML = `<form class="gate"><h1>${ql ? 'Dành cho quản lý' : 'Amor1970s Footage'}</h1><label for="pw">${ql ? 'Mã quản lý' : 'Mã truy cập'}</label><input id="pw" type="password" autocomplete="current-password" required><p class="late">${msg}</p><div class="row"><button class="go">Mở trang</button>${ql ? '<button type="button" id="back">Quay lại</button>' : ''}</div></form>`;
+  if (ql) $('back').onclick = () => render();
+  main.querySelector('form').onsubmit = async e => {
+    e.preventDefault(); const p = $('pw').value.trim(); main.querySelector('.go').textContent = 'Đang mở…';
+    try { const d = await unlock(p); if (ql && !Q) return gate('Đây là mã của team, không phải mã quản lý.', true); if (!Q) mem.set('team', p); mem.set('pw', p); start(d) }
+    catch (x) { gate(x.message === 'pw' ? 'Mã chưa đúng.' : 'Không tải được dữ liệu. Kiểm tra mạng rồi thử lại.', ql) }
+  };
+  $('pw').focus();
+}
+(async () => {
+  window.claude?.use?.('downloads').then(x => dl = x, () => {});
+  if (!CFG.enc) { Q = await (await fetch('ql.json')).json(); return start(await (await fetch('data.json')).json()) }
+  const p = mem.get('pw', ''); if (p) { try { return start(await unlock(p)) } catch {} } gate();
+})().catch(() => { main.innerHTML = '<p class="load">Không tải được dữ liệu. Tải lại trang giúp tôi.</p>' });
+}
