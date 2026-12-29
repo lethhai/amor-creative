@@ -99,10 +99,12 @@ function pKich() {
 }
 
 const prompts = a => `<div class="row">${a.map(([l, x]) => cp(x, l, 'go')).join('')}</div>`;
+// prompt dự phòng: chỉ hiện ở cảnh có dữ liệu "du"
+const duPhong = (t, s, id) => !s.du?.length ? '' : `<details class="du" data-keep="${id}-du"><summary>Prompt dự phòng, dùng khi Flow báo lỗi</summary>${s.du.map(d => `<section><h4>${esc(d.ten)}</h4>${d.ghi ? `<p>${esc(d.ghi)}</p>` : ''}${d.refs?.length ? `<div class="refs">${d.refs.map(n => fig(t, n)).join('')}</div>` : ''}${prompts(d.img || [])}${prompts(d.vid || [])}<details data-keep="${id}-du-${esc(d.ten)}"><summary>Đọc prompt</summary>${[...d.img || [], ...d.vid || []].map(([l, x]) => `<h5>${esc(l)}</h5><pre>${esc(x)}</pre>`).join('')}</details></section>`).join('')}</details>`;
 const scene = (t, s) => { const id = `${t.code}/${s.code}`, ok = R(id).done === '1';
   return `<article class="scene ${ok ? 'ok' : ''}" id="s-${s.code}"><div><h3>${s.so}. ${esc(s.title)}</h3><p>${esc(s.start)}.</p><p><b>Chuyển động:</b> ${esc(s.move)}.</p>${!s.say ? '' : s.say[0].startsWith('Không có lời') ? `<p><b>Lời nói:</b> ${esc(s.say[0][0].toLowerCase() + s.say[0].slice(1))}.</p>` : `<p><b>${s.vo ? 'Voiceover khi edit, không gen tiếng:' : 'Lời nói:'}</b> “${esc(s.say[0])}”<br><span class="mute">${t.it ? `IT: “${esc(s.say[1])}”<br>` : ''}Nghĩa: ${esc(s.say[2])}</span></p>`}<div class="names"><b>Tên file footage đã chốt, dùng khi lưu về máy</b>${s.files.map(f => `<span class="mute">${tenFile(f)}</span>${cp(f, f)}`).join('')}</div></div>
   <div class="refs">${s.refs.map(n => fig(t, n)).join('')}</div>
-  <div class="do">${prompts(s.img)}${prompts(s.vid)}<details data-keep="${id}"><summary>Đọc prompt</summary>${[...s.img, ...s.vid].map(([l, x]) => `<h4>${l}</h4><pre>${esc(x)}</pre>`).join('')}</details><label class="done"><input type="checkbox" id="c-${s.code}" data-done="${id}" ${ok ? 'checked' : ''}>Xong${s.n > 1 ? ' cả ES và IT' : ''}</label></div></article>` };
+  <div class="do">${prompts(s.img)}${prompts(s.vid)}<details data-keep="${id}"><summary>Đọc prompt</summary>${[...s.img, ...s.vid].map(([l, x]) => `<h4>${l}</h4><pre>${esc(x)}</pre>`).join('')}</details>${duPhong(t, s, id)}<label class="done"><input type="checkbox" id="c-${s.code}" data-done="${id}" ${ok ? 'checked' : ''}>Xong${s.n > 1 ? ' cả ES và IT' : ''}</label></div></article>` };
 const chup = (n, alt) => `<img class="chup" data-src="img/FLOW_${n}.jpg" alt="${alt}">`;
 const tenFile = f => /_ES-IT_v\d+$/.test(f) ? 'Dùng chung ES và IT' : /_IT_v\d+$/.test(f) ? 'Bản IT' : 'Bản ES';
 // task giao trước ngày đổi mẫu: báo đúng những gì cần làm lại trong project Flow đang mở
