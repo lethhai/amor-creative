@@ -105,9 +105,11 @@ const scene = (t, s) => { const id = `${t.code}/${s.code}`, ok = R(id).done === 
   <div class="do">${prompts(s.img)}${prompts(s.vid)}<details data-keep="${id}"><summary>Đọc prompt</summary>${[...s.img, ...s.vid].map(([l, x]) => `<h4>${l}</h4><pre>${esc(x)}</pre>`).join('')}</details><label class="done"><input type="checkbox" id="c-${s.code}" data-done="${id}" ${ok ? 'checked' : ''}>Xong${s.n > 1 ? ' cả ES và IT' : ''}</label></div></article>` };
 const chup = (n, alt) => `<img class="chup" data-src="img/FLOW_${n}.jpg" alt="${alt}">`;
 const tenFile = f => /_ES-IT_v\d+$/.test(f) ? 'Dùng chung ES và IT' : /_IT_v\d+$/.test(f) ? 'Bản IT' : 'Bản ES';
+// task giao trước ngày đổi mẫu: báo đúng những gì cần làm lại trong project Flow đang mở
+const doi = t => t.doi ? `<div class="msg doi"><b>Cập nhật 29/12: nhiều cảnh đổi sang mẫu tranh khác để footage không bị lặp.</b><ul><li>Tải ${t.doi.anh.length} ảnh mới, kéo vào folder reference.</li>${t.doi.mem.length ? `<li>Trong Memory, thay nội dung mục ${t.doi.mem.join(', ')} bằng bản mới bên dưới.</li>` : ''}<li>Chép lại prompt của các cảnh ${t.doi.canh.map(([c, n]) => `<a href="#t-${t.code}-${c}">${n}</a>`).join(', ')}. Cảnh nào đã gen theo mẫu cũ thì giữ file và báo quản lý.</li></ul><div class="row"><button class="go" data-zip="${t.code}" data-moi="1">Tải ảnh mới (.zip)</button></div></div>` : '';
 function pTask(t) {
   const x = T(t), names = Object.keys(t.imgs), a = t.scenes.filter(s => !s.say), b = t.scenes.filter(s => s.say);
-  return `<p class="mute top">${t.code}, ${x.designer ? esc(x.designer) + ' làm' : 'chưa giao'}${x.deadline ? `, deadline ${day(x.deadline)}` : ''}</p><h1>${esc(t.name)}</h1>${x.note ? `<div class="msg"><b>Quản lý nhắn:</b> ${esc(x.note)}</div>` : ''}
+  return `<p class="mute top">${t.code}, ${x.designer ? esc(x.designer) + ' làm' : 'chưa giao'}${x.deadline ? `, deadline ${day(x.deadline)}` : ''}</p><h1>${esc(t.name)}</h1>${x.note ? `<div class="msg"><b>Quản lý nhắn:</b> ${esc(x.note)}</div>` : ''}${doi(t)}
   <nav class="jump" aria-label="Các phần"><a href="#sp" data-to="sp">Sản phẩm</a><a href="#flow" data-to="flow">Mở project</a><a href="#canh" data-to="canh">Cảnh (${doneOf(t)}/${t.scenes.length})</a></nav>
   <section id="sp" class="prod">${cover(t)}<div><p class="big">${esc(t.what)}</p><dl>${t.specs.map(([p, q]) => `<div><dt>${esc(p)}</dt><dd>${esc(q)}</dd></div>`).join('')}</dl>
   <div class="half"><div><h3>Sản phẩm đúng</h3><ul>${t.must.map(q => `<li>${esc(q)}</li>`).join('')}</ul></div><div><h3>Cần tránh</h3><ul>${t.never.map(q => `<li>${esc(q)}</li>`).join('')}</ul></div></div>
@@ -138,7 +140,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.t) return copy(texts[d.t], b);
   if (d.zoom) { const v = document.createElement('button'); v.className = 'zoom'; v.setAttribute('aria-label', 'Đóng ảnh'); v.innerHTML = '<img alt="Ảnh phóng to">'; document.body.append(v); v.focus(); v.onkeydown = q => { if (q.key === 'Escape') { v.remove(); b.focus() } }; v.firstChild.src = await file(d.zoom); return }
-  if (d.zip) return zip(D.tasks.find(t => t.code === d.zip));
+  if (d.zip) { const t = D.tasks.find(t => t.code === d.zip); return d.moi ? zip(t, t.doi.anh, 'AnhMoi') : zip(t) }
 });
 main.addEventListener('change', e => {
   const x = e.target, d = x.dataset;
@@ -164,10 +166,10 @@ function pack(files) {
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
   return new Blob([...parts, ...dir, e], { type: 'application/zip' });
 }
-async function zip(t) {
+async function zip(t, ns = Object.keys(t.imgs), ten = 'AnhMau') {
   say('Đang gom ảnh…');
   try {
-    const fs = await Promise.all(Object.keys(t.imgs).map(async n => [`${n}.jpg`, new Uint8Array(await (await fetch(await file(`img/${n}.jpg`))).arrayBuffer())])), name = `${t.code}_AnhMau.zip`, b = pack(fs);
+    const fs = await Promise.all(ns.map(async n => [`${n}.jpg`, new Uint8Array(await (await fetch(await file(`img/${n}.jpg`))).arrayBuffer())])), name = `${t.code}_${ten}.zip`, b = pack(fs);
     if (dl) await dl.save({ filename: name, data: b }); else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); a.remove() }
     say('Đã tải ảnh mẫu');
   } catch { say('Chưa tải được. Bấm vào từng ảnh rồi lưu.') }
