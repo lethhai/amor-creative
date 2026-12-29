@@ -100,22 +100,24 @@ function pKich() {
 
 const prompts = a => `<div class="row">${a.map(([l, x]) => cp(x, l, 'go')).join('')}</div>`;
 const scene = (t, s) => { const id = `${t.code}/${s.code}`, ok = R(id).done === '1';
-  return `<article class="scene ${ok ? 'ok' : ''}" id="s-${s.code}"><div><h3>${s.so}. ${esc(s.title)}</h3><p>${esc(s.start)}.</p><p><b>Chuyển động:</b> ${esc(s.move)}.</p>${s.say ? `<p><b>Lời nói:</b> “${esc(s.say[0])}”<br><span class="mute">${t.it ? `IT: “${esc(s.say[1])}”<br>` : ''}Nghĩa: ${esc(s.say[2])}</span></p>` : ''}<div class="names"><span class="mute">Tên file, bấm để chép</span>${s.files.map(f => cp(f, f)).join('')}</div></div>
+  return `<article class="scene ${ok ? 'ok' : ''}" id="s-${s.code}"><div><h3>${s.so}. ${esc(s.title)}</h3><p>${esc(s.start)}.</p><p><b>Chuyển động:</b> ${esc(s.move)}.</p>${s.say ? `<p><b>Lời nói:</b> “${esc(s.say[0])}”<br><span class="mute">${t.it ? `IT: “${esc(s.say[1])}”<br>` : ''}Nghĩa: ${esc(s.say[2])}</span></p>` : ''}<div class="names"><b>Tên file footage đã chốt, dùng khi lưu về máy</b>${s.files.map(f => `<span class="mute">${tenFile(f)}</span>${cp(f, f)}`).join('')}</div></div>
   <div class="refs">${s.refs.map(n => fig(t, n)).join('')}</div>
   <div class="do">${prompts(s.img)}${prompts(s.vid)}<details data-keep="${id}"><summary>Đọc prompt</summary>${[...s.img, ...s.vid].map(([l, x]) => `<h4>${l}</h4><pre>${esc(x)}</pre>`).join('')}</details><label class="done"><input type="checkbox" id="c-${s.code}" data-done="${id}" ${ok ? 'checked' : ''}>Xong${s.n > 1 ? ' cả ES và IT' : ''}</label></div></article>` };
+const chup = (n, alt) => `<img class="chup" data-src="img/FLOW_${n}.jpg" alt="${alt}">`;
+const tenFile = f => /_ES-IT_v\d+$/.test(f) ? 'Dùng chung ES và IT' : /_IT_v\d+$/.test(f) ? 'Bản IT' : 'Bản ES';
 function pTask(t) {
-  const x = T(t), names = Object.keys(t.imgs), a = t.scenes.filter(s => !s.say), b = t.scenes.filter(s => s.say), f = [D.nas, x.designer, t.code].filter(Boolean).join('\\');
+  const x = T(t), names = Object.keys(t.imgs), a = t.scenes.filter(s => !s.say), b = t.scenes.filter(s => s.say);
   return `<p class="mute top">${t.code}, ${x.designer ? esc(x.designer) + ' làm' : 'chưa giao'}${x.deadline ? `, deadline ${day(x.deadline)}` : ''}</p><h1>${esc(t.name)}</h1>${x.note ? `<div class="msg"><b>Quản lý nhắn:</b> ${esc(x.note)}</div>` : ''}
   <nav class="jump" aria-label="Các phần"><a href="#sp" data-to="sp">Sản phẩm</a><a href="#flow" data-to="flow">Mở project</a><a href="#canh" data-to="canh">Cảnh (${doneOf(t)}/${t.scenes.length})</a></nav>
   <section id="sp" class="prod">${cover(t)}<div><p class="big">${esc(t.what)}</p><dl>${t.specs.map(([p, q]) => `<div><dt>${esc(p)}</dt><dd>${esc(q)}</dd></div>`).join('')}</dl>
   <div class="half"><div><h3>Sản phẩm đúng</h3><ul>${t.must.map(q => `<li>${esc(q)}</li>`).join('')}</ul></div><div><h3>Cần tránh</h3><ul>${t.never.map(q => `<li>${esc(q)}</li>`).join('')}</ul></div></div>
   ${t.real.length ? `<h3>Hàng thật</h3><p class="mute">Xem chất liệu và độ dày, hình in là mẫu khác.</p><div class="refs">${t.real.map(n => fig(t, n)).join('')}</div>` : t.warn ? `<p class="mute">${esc(t.warn)}</p>` : ''}
   <p class="row"><a href="${t.es}" target="_blank" rel="noopener">Trang bán ES</a>${t.it ? `<a href="${t.it}" target="_blank" rel="noopener">Trang bán IT</a>` : ''}</p></div></section>
-  <section id="flow"><h2>Mở project trên Flow</h2><p>Làm một lần cho sản phẩm này. Sau đó Agent đã biết sẵn sản phẩm, bạn chỉ còn gen cảnh.</p><div class="setup">
-  <div><h3>Tải ảnh mẫu lên</h3><p>Đưa ${names.length} ảnh vào collection tên reference, giữ nguyên tên file.</p><div class="row"><button class="go" data-zip="${t.code}">Tải ảnh mẫu (.zip)</button></div></div>
-  <div><h3>Lưu thông tin vào Memory</h3><p>Settings, Memory, Add new. Mỗi nút là một mục, gắn ảnh ghi bên cạnh.</p>${t.mem.map(m => `<div class="mem">${cp(m.x, m.title)}<span>${m.img ? m.img : 'Không gắn ảnh'}</span></div>`).join('')}</div>
-  <div><h3>Cài đặt và lưu file</h3><p>Ảnh: Nano Banana 3, 9:16. Video: Omni 1.2 Flash, 9:16, 8 giây.</p><p>Mỗi cảnh có sẵn tên file để chép. Ảnh bạn chọn và video của cảnh dùng chung một tên. Làm lại thì đổi <code>v1</code> thành <code>v2</code>.</p><div class="row">${cp(f, 'Chép đường dẫn thư mục')}</div></div></div></section>
-  <section id="canh"><h2>Cảnh cần gen</h2><p>Mỗi cảnh gen ảnh trước, chọn ảnh bạn ưng nhất, gắn ảnh đó vào chat rồi dán prompt video. Prompt là điểm bắt đầu, bạn cứ chỉnh theo mắt mình.</p>
+  <section id="flow"><h2>Mở project trên Flow</h2><p>Mỗi sản phẩm một project, chỉ làm phần này một lần. Sau đó Flow đã biết sẵn sản phẩm, bạn chỉ còn gen cảnh.</p><div class="setup">
+  <div><h3>Tạo folder reference</h3><p>Bấm dấu + cạnh All media, chọn Create Collection, đặt tên <b>reference</b>. Tải ${names.length} ảnh mẫu về máy, giải nén rồi kéo vào folder này, giữ nguyên tên file.</p>${chup('media', 'Menu trái của Flow: dấu + cạnh All media và folder reference')}<div class="row"><button class="go" data-zip="${t.code}">Tải ảnh mẫu (.zip)</button></div></div>
+  <div><h3>Lưu thông tin sản phẩm vào Memory</h3><p>Bấm bánh răng ở góc dưới bên trái, chọn Memory. Với mỗi nút bên dưới, bấm Add new, dán nội dung, ghi Title giống tên nút, rồi bấm Add reference để gắn ảnh ghi bên cạnh.</p>${chup('memory', 'Cửa sổ Settings của Flow: mục Memory, nút Add new và nút Add reference')}${t.mem.map(m => `<div class="mem">${cp(m.x, m.title)}<span>${m.img ? m.img : 'Không gắn ảnh'}</span></div>`).join('')}</div>
+  <div><h3>Cài đặt cho Flow</h3><p>Bấm nút cạnh mũi tên gửi trong ô chat. Ảnh chọn Nano Banana 3, 9:16. Video chọn Omni 1.2 Flash, 9:16.</p>${chup('caidat', 'Bảng cài đặt của Flow: Image defaults và Video defaults')}</div></div></section>
+  <section id="canh"><h2>Cảnh cần gen</h2><ul class="cach"><li>Mỗi cảnh mở một chat mới, gen cả ảnh và video của cảnh đó trong cùng chat.</li><li>Gen ảnh trước, chọn ảnh bạn ưng nhất, gắn vào chat rồi dán prompt video.</li><li>Prompt là điểm bắt đầu, bạn cứ chỉnh theo mắt mình.</li><li>Ảnh và video gen ra tự nằm ở All media, không cần chia folder.</li></ul>
   <h3 class="grp">Cảnh không lời, ${a.length} cảnh</h3>${a.map(s => scene(t, s)).join('')}<h3 class="grp">Cảnh có lời nói, ${b.length} cảnh, quay kiểu điện thoại</h3>${b.map(s => scene(t, s)).join('')}</section>`;
 }
 /* ---------- vẽ và bắt sự kiện ---------- */
