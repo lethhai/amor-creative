@@ -61,7 +61,7 @@ async function sync() {
     const j = await (await fetch(D.api + '?key=' + encodeURIComponent(D.key))).json(); if (!j.ok) throw new Error(j.error);
     if (!queue.length) { rows = j.rows; mem.set('rows', rows) } syncMsg = '';
   } catch { syncMsg = queue.length ? `Chưa gửi được ${queue.length} thay đổi. Trang sẽ tự thử lại, đừng xóa dữ liệu trình duyệt.` : 'Chưa tải được trạng thái mới nhất. Trang sẽ tự thử lại.' }
-  busy = false; banner();
+  busy = false; banner(); if (queue.length && !syncMsg) sync(); // thay đổi vừa bấm trong lúc đang tải thì gửi luôn, không chờ lượt sau
   if (before !== JSON.stringify(rows)) { if (!main.contains(document.activeElement) || !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) render(true) }
 }
 function banner() { const m = D.api ? syncMsg : 'Bản xem trước: phân task và đánh dấu xong chỉ lưu trên máy này, người khác chưa thấy.'; $('sync').textContent = m; $('sync').hidden = !m }
