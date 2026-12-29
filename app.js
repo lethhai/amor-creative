@@ -177,6 +177,18 @@ async function zip(t, ns = Object.keys(t.imgs), ten = 'AnhMau') {
   } catch { say('Chưa tải được. Bấm vào từng ảnh rồi lưu.') }
 }
 
+/* ---------- báo có bản mới, không tự tải lại ---------- */
+const BAN = document.documentElement.dataset.ban; let lanXem = 0;
+async function xemBan() {
+  if (!BAN || document.hidden || !$('moi').hidden || Date.now() - lanXem < 20000) return; lanXem = Date.now();
+  try {
+    const j = await (await fetch('ban.json?t=' + lanXem, { cache: 'no-store' })).json(); if (!j.ban || j.ban === BAN) return;
+    $('moi').innerHTML = '<span>Web có bản mới.</span><button type="button">Tải lại</button>'; $('moi').hidden = false; document.body.classList.add('co-moi');
+    $('moi').lastChild.onclick = async e => { e.target.textContent = 'Đang tải…'; e.target.disabled = true; try { await fetch(location.pathname, { cache: 'reload' }) } catch {} location.reload() };
+  } catch {}
+}
+if (BAN) { xemBan(); setInterval(xemBan, 180000); addEventListener('focus', xemBan); document.addEventListener('visibilitychange', xemBan) }
+
 /* ---------- khởi động ---------- */
 let tick;
 function start(d) { D = d; if (D.api) syncMsg = 'Đang tải trạng thái mới nhất…'; render(); banner(); if (D.api) { sync(); if (!tick) { tick = setInterval(() => document.hidden || sync(), 30000); addEventListener('focus', sync) } } }
