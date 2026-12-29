@@ -10,7 +10,7 @@ const buf = async p => { const r = await fetch(p); if (!r.ok) throw new Error(p)
 const dec = (k, b) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, k, b.slice(12));
 const aes = b => crypto.subtle.importKey('raw', b, 'AES-GCM', false, ['decrypt']);
 const json = b => JSON.parse(new TextDecoder().decode(b)), b64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
-// mã team mở phần gen, mã quản lý mở thêm kịch bản và phân task
+// mã team mở phần gen, mã quản lý mở thêm phân task
 async function unlock(pw) {
   const m = await (await fetch('lock.json', { cache: 'no-cache' })).json(), raw = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
   const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(m.salt), iterations: m.iter, hash: 'SHA-256' }, raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
@@ -72,7 +72,7 @@ const fig = (t, n) => `<figure><button data-zoom="img/${n}.jpg" aria-label="Phó
 const bar = t => { const n = doneOf(t); return `<div class="bar" role="img" aria-label="Xong ${n} trên ${t.scenes.length} cảnh"><i style="width:${100 * n / t.scenes.length}%"></i></div>` };
 
 /* ---------- trang ---------- */
-const hash = () => location.hash.slice(1) || 'task';
+const hash = () => location.hash.slice(1) || (lead() ? 'giao' : 'task');
 const cur = () => { const m = hash().match(/^t-([A-Z0-9]+)/); return m && D.tasks.find(t => t.code === m[1] && (lead() || hien(t))) };
 
 const CHUA = '-', mine = () => D.tasks.filter(t => !me || (me === CHUA ? !T(t).designer : T(t).designer === me));
@@ -95,7 +95,7 @@ function pGiao() {
 }
 function pKich() {
   const c = hash().split('-')[1], t = D.tasks.find(x => x.code === c) || D.tasks[0];
-  return `<div class="kb"><nav aria-label="Sản phẩm">${D.tasks.map(x => `<a href="#k-${x.code}" ${x === t ? 'aria-current="page"' : ''}>${esc(x.name)}<span>${x.code}</span></a>`).join('')}</nav><article><p class="mute">${t.code}</p><h1>${esc(t.name)}</h1><p><a href="#t-${t.code}">Mở trang gen của sản phẩm này</a></p>${Q.kb[t.code]}</article></div>`;
+  return `<div class="kb"><nav aria-label="Sản phẩm">${D.tasks.map(x => `<a href="#k-${x.code}" ${x === t ? 'aria-current="page"' : ''}>${esc(x.name)}<span>${x.code}</span></a>`).join('')}</nav><article><p class="mute">${t.code}</p><h1>${esc(t.name)}</h1>${lead() || hien(t) ? `<p><a href="#t-${t.code}">Mở trang gen của sản phẩm này</a></p>` : ''}${D.kb[t.code]}</article></div>`;
 }
 
 const prompts = a => `<div class="row">${a.map(([l, x]) => cp(x, l, 'go')).join('')}</div>`;
@@ -121,9 +121,9 @@ function pTask(t) {
 /* ---------- vẽ và bắt sự kiện ---------- */
 function render(keep) {
   if (!D) return; texts = [];
-  const h = hash(), tab = lead() && h === 'giao' ? 'giao' : lead() && h[0] === 'k' ? 'kich' : 'task', ds = people(); if (me && me !== CHUA && !ds.includes(me)) me = '';
+  const h = hash(), tab = lead() && h === 'giao' ? 'giao' : h[0] === 'k' ? 'kich' : 'task', ds = people(); if (me && me !== CHUA && !ds.includes(me)) me = '';
   $('who').innerHTML = `<option value="">Tất cả</option><option value="${CHUA}">Chưa giao</option>` + ds.map(p => `<option>${esc(p)}</option>`).join(''); $('who').value = me; $('top').hidden = false;
-  $('tabs').innerHTML = lead() ? [['task', 'Task'], ['giao', 'Phân task'], ['kich', 'Kịch bản']].map(([i, l]) => `<a href="#${i}" ${i === tab ? 'aria-current="page"' : ''}>${l}</a>`).join('') : ''; $('ql').hidden = !CFG.enc; $('ql').textContent = lead() ? 'Thoát quản lý' : 'Quản lý';
+  $('tabs').innerHTML = [...(lead() ? [['giao', 'Phân task']] : []), ['task', 'Task'], ['kich', 'Kịch bản']].map(([i, l]) => `<a href="#${i}" ${i === tab ? 'aria-current="page"' : ''}>${l}</a>`).join(''); $('ql').hidden = !CFG.enc; $('ql').textContent = lead() ? 'Thoát quản lý' : 'Quản lý';
   const t = cur(), foc = document.activeElement?.id, y = scrollY, opened = [...main.querySelectorAll('details[open]')].map(d => d.dataset.keep);
   main.innerHTML = tab === 'giao' ? pGiao() : tab === 'kich' ? pKich() : t ? pTask(t) : pTasks();
   main.querySelectorAll('details').forEach(d => d.open = keep === true && opened.includes(d.dataset.keep));
@@ -179,7 +179,7 @@ function gate(msg = '', ql = false) {
   if (ql) $('back').onclick = () => render();
   main.querySelector('form').onsubmit = async e => {
     e.preventDefault(); const p = $('pw').value.trim(); main.querySelector('.go').textContent = 'Đang mở…';
-    try { const d = await unlock(p); if (ql && !Q) return gate('Đây là mã của team, không phải mã quản lý.', true); if (!Q) mem.set('team', p); mem.set('pw', p); start(d) }
+    try { const d = await unlock(p); if (ql && !Q) return gate('Đây là mã của team, không phải mã quản lý.', true); if (!Q) mem.set('team', p); mem.set('pw', p); if (ql) history.replaceState(null, '', '#giao'); start(d) }
     catch (x) { gate(x.message === 'pw' ? 'Mã chưa đúng.' : 'Không tải được dữ liệu. Kiểm tra mạng rồi thử lại.', ql) }
   };
   $('pw').focus();
