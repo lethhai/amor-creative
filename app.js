@@ -95,7 +95,7 @@ function pGiao() {
 }
 function pKich() {
   const c = hash().split('-')[1], t = D.tasks.find(x => x.code === c) || D.tasks[0];
-  return `<div class="kb"><nav aria-label="Sản phẩm">${D.tasks.map(x => `<a href="#k-${x.code}" ${x === t ? 'aria-current="page"' : ''}>${esc(x.name)}<span>${x.code}</span></a>`).join('')}</nav><article><p class="mute">${t.code}</p><h1>${esc(t.name)}</h1>${lead() || hien(t) ? `<p><a href="#t-${t.code}">Mở trang gen của sản phẩm này</a></p>` : ''}${D.kb[t.code]}</article></div>`;
+  return `<div class="kb"><nav aria-label="Sản phẩm">${D.tasks.map(x => `<a href="#k-${x.code}" ${x === t ? 'aria-current="page"' : ''}>${esc(x.name)}<span>${x.code}</span></a>`).join('')}</nav><article><p class="mute">${t.code}</p><h1>${esc(t.name)}</h1>${lead() || hien(t) ? `<p><a href="#t-${t.code}">Mở trang gen của sản phẩm này</a></p>` : ''}${lead() || hien(t) ? D.kb[t.code] : D.kb[t.code].replace(/<a href="#[^>]*>(.*?)<\/a>/g, '$1')}</article></div>`;
 }
 
 const prompts = a => `<div class="row">${a.map(([l, x]) => cp(x, l, 'go')).join('')}</div>`;
